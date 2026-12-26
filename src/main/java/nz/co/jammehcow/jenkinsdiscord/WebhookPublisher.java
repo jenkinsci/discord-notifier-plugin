@@ -7,10 +7,12 @@ import hudson.Extension;
 import hudson.Launcher;
 import hudson.Plugin;
 import hudson.PluginWrapper;
+import hudson.Util;
 import hudson.matrix.MatrixConfiguration;
 import hudson.model.AbstractBuild;
 import hudson.model.AbstractProject;
 import hudson.model.BuildListener;
+import hudson.model.Item;
 import hudson.model.Result;
 import hudson.tasks.BuildStepDescriptor;
 import hudson.tasks.BuildStepMonitor;
@@ -25,9 +27,11 @@ import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
 import nz.co.jammehcow.jenkinsdiscord.exception.WebhookException;
 import nz.co.jammehcow.jenkinsdiscord.util.EmbedDescription;
+import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
+import org.kohsuke.stapler.verb.POST;
 
 /**
  * Author: jammehcow.
@@ -55,6 +59,9 @@ public class WebhookPublisher extends Notifier {
     private static final String NAME = "Discord Notifier";
     private static final String SHORT_NAME = "discord-notifier";
     private final String scmWebUrl;
+    private String successColor;
+    private String unstableColor;
+    private String failureColor;
 
     @DataBoundConstructor
     public WebhookPublisher(
@@ -171,6 +178,33 @@ public class WebhookPublisher extends Notifier {
         return this.scmWebUrl;
     }
 
+    public String getSuccessColor() {
+        return successColor;
+    }
+
+    @DataBoundSetter
+    public void setSuccessColor(String successColor) {
+        this.successColor = Util.fixEmptyAndTrim(successColor);
+    }
+
+    public String getUnstableColor() {
+        return unstableColor;
+    }
+
+    @DataBoundSetter
+    public void setUnstableColor(String unstableColor) {
+        this.unstableColor = Util.fixEmptyAndTrim(unstableColor);
+    }
+
+    public String getFailureColor() {
+        return failureColor;
+    }
+
+    @DataBoundSetter
+    public void setFailureColor(String failureColor) {
+        this.failureColor = Util.fixEmptyAndTrim(failureColor);
+    }
+
     @Override
     public boolean needsToRunAfterFinalized() {
         return true;
@@ -187,7 +221,7 @@ public class WebhookPublisher extends Notifier {
                 AbstractProject project = build.getProject();
                 String description;
                 JenkinsLocationConfiguration globalConfig = JenkinsLocationConfiguration.get();
-                wh.setStatus(DiscordWebhook.StatusColor.GREEN);
+                wh.setColor(DiscordWebhook.StatusColor.GREEN.resolve(successColor, listener));
                 if (this.statusTitle != null && !this.statusTitle.isEmpty()) {
                     wh.setTitle("Build started: " + env.expand(this.statusTitle));
                 } else {
@@ -265,11 +299,18 @@ public class WebhookPublisher extends Notifier {
         }
 
         DiscordWebhook.StatusColor statusColor = DiscordWebhook.StatusColor.GREEN;
+        String customColor = successColor;
         Result buildresult = build.getResult();
         if (!buildresult.isCompleteBuild()) return true;
         if (buildresult.isBetterOrEqualTo(Result.SUCCESS)) statusColor = DiscordWebhook.StatusColor.GREEN;
-        if (buildresult.isWorseThan(Result.SUCCESS)) statusColor = DiscordWebhook.StatusColor.YELLOW;
-        if (buildresult.isWorseThan(Result.UNSTABLE)) statusColor = DiscordWebhook.StatusColor.RED;
+        if (buildresult.isWorseThan(Result.SUCCESS)) {
+            statusColor = DiscordWebhook.StatusColor.YELLOW;
+            customColor = unstableColor;
+        }
+        if (buildresult.isWorseThan(Result.UNSTABLE)) {
+            statusColor = DiscordWebhook.StatusColor.RED;
+            customColor = failureColor;
+        }
 
         AbstractProject project = build.getProject();
         StringBuilder combinationString = new StringBuilder();
@@ -330,7 +371,7 @@ public class WebhookPublisher extends Notifier {
         );
 
         addDynamicFieldsToWebhook(dynamicFieldContainer, wh, env);
-        wh.setStatus(statusColor);
+        wh.setColor(statusColor.resolve(customColor, listener));
 
         if (this.enableFooterInfo)
             wh.setFooter("Jenkins v" + build.getHudsonVersion() + ", " + getDescriptor().getDisplayName() + " v" + getDescriptor().getPluginVersion());
@@ -378,6 +419,21 @@ public class WebhookPublisher extends Notifier {
             if (!value.matches("https://(canary\\.|ptb\\.|)discord(app)*\\.com/api/webhooks/\\d{18,19}/(\\w|-|_)*(/?)"))
                 return FormValidation.error("Please enter a valid Discord webhook URL.");
             return FormValidation.ok();
+        }
+
+        @POST
+        public FormValidation doCheckSuccessColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
+        }
+
+        @POST
+        public FormValidation doCheckUnstableColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
+        }
+
+        @POST
+        public FormValidation doCheckFailureColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
         }
 
         @NonNull
