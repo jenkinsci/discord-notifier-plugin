@@ -9,6 +9,7 @@ import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
 import hudson.FilePath;
 import hudson.Util;
+import hudson.model.Item;
 import hudson.model.Result;
 import hudson.model.Run;
 import hudson.model.TaskListener;
@@ -21,9 +22,11 @@ import org.jenkinsci.plugins.workflow.steps.AbstractStepDescriptorImpl;
 import org.jenkinsci.plugins.workflow.steps.AbstractStepImpl;
 import org.jenkinsci.plugins.workflow.steps.AbstractSynchronousNonBlockingStepExecution;
 import org.jenkinsci.plugins.workflow.steps.StepContextParameter;
+import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
+import org.kohsuke.stapler.verb.POST;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -406,20 +409,24 @@ public class DiscordPipelineStep extends AbstractStepImpl {
             return "Send an embed message to Webhook URL";
         }
 
-        public FormValidation doCheckSuccessColor(@QueryParameter String value) {
-            return DiscordWebhook.checkColor(value);
+        @POST
+        public FormValidation doCheckSuccessColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
         }
 
-        public FormValidation doCheckUnstableColor(@QueryParameter String value) {
-            return DiscordWebhook.checkColor(value);
+        @POST
+        public FormValidation doCheckUnstableColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
         }
 
-        public FormValidation doCheckFailureColor(@QueryParameter String value) {
-            return DiscordWebhook.checkColor(value);
+        @POST
+        public FormValidation doCheckFailureColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
         }
 
-        public FormValidation doCheckAbortedColor(@QueryParameter String value) {
-            return DiscordWebhook.checkColor(value);
+        @POST
+        public FormValidation doCheckAbortedColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
         }
     }
 }

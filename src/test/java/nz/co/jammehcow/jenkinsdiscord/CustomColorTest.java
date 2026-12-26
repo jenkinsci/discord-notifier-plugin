@@ -9,18 +9,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.net.httpserver.HttpServer;
 import hudson.model.FreeStyleBuild;
 import hudson.model.FreeStyleProject;
+import hudson.model.Item;
 import hudson.model.Result;
+import hudson.model.TaskListener;
 import hudson.util.FormValidation;
 import hudson.util.StreamTaskListener;
 import java.io.ByteArrayOutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URL;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import jenkins.model.Jenkins;
+import org.htmlunit.HttpMethod;
+import org.htmlunit.WebRequest;
+import org.jenkinsci.plugins.structs.describable.DescribableModel;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,11 +35,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.jvnet.hudson.test.JenkinsRule;
+import org.jvnet.hudson.test.MockAuthorizationStrategy;
 import org.jvnet.hudson.test.MockBuilder;
 import org.jvnet.hudson.test.junit.jupiter.WithJenkins;
 
 class CustomColorTest {
 
+    private static final String INVALID_COLOR = "is not a valid color, expected the format #RRGGBB.";
     private static final Pattern COLOR = Pattern.compile("\"color\":(\\d+)");
 
     /** Colors of the embeds received by the fake Discord endpoint. */
@@ -145,25 +154,70 @@ class CustomColorTest {
         assertNull(after.getFailureColor());
     }
 
+    /** The Snippet Generator uses the same model to turn a configured step into a script. */
     @Test
     @WithJenkins
-    void formsRejectInvalidColors(JenkinsRule j) throws Exception {
-        List<String> checks = List.of(
+    void pipelineStepRoundTrip(JenkinsRule j) throws Exception {
+        DiscordPipelineStep before = new DiscordPipelineStep(url);
+        before.setSuccessColor("#000001");
+        before.setUnstableColor("#000002");
+        before.setFailureColor("#000003");
+        before.setAbortedColor("#000004");
+        DescribableModel<DiscordPipelineStep> model = DescribableModel.of(DiscordPipelineStep.class);
+        DiscordPipelineStep after = model.instantiate(model.uninstantiate2(before).toMap(), TaskListener.NULL);
+        assertEquals("#000001", after.getSuccessColor());
+        assertEquals("#000002", after.getUnstableColor());
+        assertEquals("#000003", after.getFailureColor());
+        assertEquals("#000004", after.getAbortedColor());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
                 "WebhookPublisher/checkSuccessColor",
                 "WebhookPublisher/checkUnstableColor",
                 "WebhookPublisher/checkFailureColor",
                 "DiscordPipelineStep/checkSuccessColor",
                 "DiscordPipelineStep/checkUnstableColor",
                 "DiscordPipelineStep/checkFailureColor",
-                "DiscordPipelineStep/checkAbortedColor");
-        try (JenkinsRule.WebClient client = j.createWebClient()) {
-            for (String check : checks) {
-                String path = "descriptorByName/nz.co.jammehcow.jenkinsdiscord." + check + "?value=";
-                String invalid = client.goTo(path + "red").getWebResponse().getContentAsString();
-                assertTrue(invalid.contains("is not a valid color, expected the format #RRGGBB."), check);
-                String valid = client.goTo(path + "%23D50000").getWebResponse().getContentAsString();
-                assertFalse(valid.contains("is not a valid color"), check);
-            }
+                "DiscordPipelineStep/checkAbortedColor"
+            })
+    @WithJenkins
+    void formValidation(String check, JenkinsRule j) throws Exception {
+        FreeStyleProject project = j.createFreeStyleProject();
+        j.jenkins.setSecurityRealm(j.createDummySecurityRealm());
+        j.jenkins.setAuthorizationStrategy(new MockAuthorizationStrategy()
+                .grant(Jenkins.ADMINISTER)
+                .everywhere()
+                .to("admin")
+                .grant(Jenkins.READ, Item.READ)
+                .everywhere()
+                .to("configurer", "reader")
+                .grant(Item.CONFIGURE)
+                .onItems(project)
+                .to("configurer"));
+        String global = "descriptorByName/nz.co.jammehcow.jenkinsdiscord." + check;
+        String inJob = project.getUrl() + global;
+
+        for (String path : List.of(global, inJob)) {
+            assertTrue(validate(j, "admin", path, "red").contains(INVALID_COLOR), path);
+            assertFalse(validate(j, "admin", path, "%23D50000").contains(INVALID_COLOR), path);
+            assertFalse(validate(j, "reader", path, "red").contains(INVALID_COLOR), path);
+        }
+        assertTrue(validate(j, "configurer", inJob, "red").contains(INVALID_COLOR));
+        assertFalse(validate(j, "configurer", global, "red").contains(INVALID_COLOR));
+
+        try (JenkinsRule.WebClient client = j.createWebClient().login("admin")) {
+            // Stapler does not route GET requests to @POST methods
+            client.assertFails(inJob + "?value=red", 404);
+        }
+    }
+
+    private static String validate(JenkinsRule j, String user, String path, String value) throws Exception {
+        try (JenkinsRule.WebClient client = j.createWebClient().login(user)) {
+            URL target = new URL(client.getContextPath() + path + "?value=" + value);
+            WebRequest request = client.addCrumb(new WebRequest(target, HttpMethod.POST));
+            return client.getPage(request).getWebResponse().getContentAsString();
         }
     }
 

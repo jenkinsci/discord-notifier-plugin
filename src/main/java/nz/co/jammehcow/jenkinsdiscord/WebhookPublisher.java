@@ -12,6 +12,7 @@ import hudson.matrix.MatrixConfiguration;
 import hudson.model.AbstractBuild;
 import hudson.model.AbstractProject;
 import hudson.model.BuildListener;
+import hudson.model.Item;
 import hudson.model.Result;
 import hudson.tasks.BuildStepDescriptor;
 import hudson.tasks.BuildStepMonitor;
@@ -26,9 +27,11 @@ import jenkins.model.Jenkins;
 import jenkins.model.JenkinsLocationConfiguration;
 import nz.co.jammehcow.jenkinsdiscord.exception.WebhookException;
 import nz.co.jammehcow.jenkinsdiscord.util.EmbedDescription;
+import org.kohsuke.stapler.AncestorInPath;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
 import org.kohsuke.stapler.QueryParameter;
+import org.kohsuke.stapler.verb.POST;
 
 /**
  * Author: jammehcow.
@@ -418,16 +421,19 @@ public class WebhookPublisher extends Notifier {
             return FormValidation.ok();
         }
 
-        public FormValidation doCheckSuccessColor(@QueryParameter String value) {
-            return DiscordWebhook.checkColor(value);
+        @POST
+        public FormValidation doCheckSuccessColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
         }
 
-        public FormValidation doCheckUnstableColor(@QueryParameter String value) {
-            return DiscordWebhook.checkColor(value);
+        @POST
+        public FormValidation doCheckUnstableColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
         }
 
-        public FormValidation doCheckFailureColor(@QueryParameter String value) {
-            return DiscordWebhook.checkColor(value);
+        @POST
+        public FormValidation doCheckFailureColor(@AncestorInPath Item item, @QueryParameter String value) {
+            return DiscordWebhook.checkColor(item, value);
         }
 
         @NonNull

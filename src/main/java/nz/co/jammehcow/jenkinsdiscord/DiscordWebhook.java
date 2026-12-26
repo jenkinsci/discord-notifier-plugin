@@ -1,6 +1,7 @@
 package nz.co.jammehcow.jenkinsdiscord;
 
 import hudson.Util;
+import hudson.model.Item;
 import hudson.model.TaskListener;
 import hudson.util.FormValidation;
 import jenkins.model.Jenkins;
@@ -92,6 +93,20 @@ class DiscordWebhook {
             throw new IllegalArgumentException("'" + color + "' is not a valid color, expected the format #RRGGBB.");
         }
         return Integer.parseInt(matcher.group(1), 16);
+    }
+
+    /**
+     * Form validation for an optional color field, for use by web methods.
+     *
+     * @param item  the item being configured, or null outside the context of an item
+     * @param value the submitted value
+     * @return the validation result, always OK if the user is not allowed to configure the item
+     */
+    static FormValidation checkColor(Item item, String value) {
+        boolean allowed = item == null
+                ? Jenkins.get().hasPermission(Jenkins.ADMINISTER)
+                : item.hasPermission(Item.CONFIGURE);
+        return allowed ? checkColor(value) : FormValidation.ok();
     }
 
     /**
