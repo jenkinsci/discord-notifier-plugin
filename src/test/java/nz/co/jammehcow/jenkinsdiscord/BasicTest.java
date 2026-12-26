@@ -12,7 +12,7 @@ class BasicTest {
             DiscordWebhook wh = new DiscordWebhook("http://exampl.e");
             wh.setContent("content");
             wh.setDescription("desc");
-            wh.setStatus(DiscordWebhook.StatusColor.GREEN);
+            wh.setColor(0x19A719);
             wh.send();
         });
     }

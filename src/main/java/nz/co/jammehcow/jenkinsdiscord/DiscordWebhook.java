@@ -1,5 +1,8 @@
 package nz.co.jammehcow.jenkinsdiscord;
 
+import hudson.Util;
+import hudson.model.TaskListener;
+import hudson.util.FormValidation;
 import jenkins.model.Jenkins;
 import kong.unirest.HttpResponse;
 import kong.unirest.JsonNode;
@@ -11,6 +14,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.InputStream;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Author: jammehcow.
@@ -27,6 +32,8 @@ class DiscordWebhook {
     static final int TITLE_LIMIT = 256;
     static final int DESCRIPTION_LIMIT = 2048;
     static final int FOOTER_LIMIT = 2048;
+
+    private static final Pattern HEX_COLOR = Pattern.compile("#?([0-9a-fA-F]{6})");
 
     enum StatusColor {
         /**
@@ -45,10 +52,60 @@ class DiscordWebhook {
          * Grey. Just grey.
          */
         GREY(13487565);
-        private long code;
+        private final int code;
 
         StatusColor(int code) {
             this.code = code;
+        }
+
+        /**
+         * Applies a user-supplied override to this color.
+         *
+         * @param customColor the hex color to use instead of this one, may be blank
+         * @param listener    where to report an invalid override
+         * @return the RGB value of the override, or of this color if the override is blank or invalid
+         */
+        int resolve(String customColor, TaskListener listener) {
+            if (Util.fixEmptyAndTrim(customColor) == null) {
+                return code;
+            }
+            try {
+                return parseColor(customColor);
+            } catch (IllegalArgumentException e) {
+                // A cosmetic mistake must neither fail the build nor suppress the notification
+                listener.getLogger().println("[Discord Notifier] " + e.getMessage() + " Using the default color.");
+                return code;
+            }
+        }
+    }
+
+    /**
+     * Parses a hex color. Decimal values are deliberately not supported, as a value like {@code 123456} is ambiguous.
+     *
+     * @param color the color as {@code #RRGGBB} or {@code RRGGBB}
+     * @return the RGB value
+     * @throws IllegalArgumentException if the color is malformed
+     */
+    static int parseColor(String color) {
+        Matcher matcher = HEX_COLOR.matcher(color.trim());
+        if (!matcher.matches()) {
+            throw new IllegalArgumentException("'" + color + "' is not a valid color, expected the format #RRGGBB.");
+        }
+        return Integer.parseInt(matcher.group(1), 16);
+    }
+
+    /**
+     * Form validation for an optional color field.
+     */
+    static FormValidation checkColor(String value) {
+        if (Util.fixEmptyAndTrim(value) == null) {
+            return FormValidation.ok();
+        }
+        try {
+            parseColor(value);
+            return FormValidation.ok();
+        } catch (IllegalArgumentException e) {
+            return FormValidation.error(e.getMessage());
         }
     }
 
@@ -109,13 +166,13 @@ class DiscordWebhook {
     }
 
     /**
-     * Sets the build status (for the embed's color).
+     * Sets the embed's color.
      *
-     * @param isSuccess if the build is successful
+     * @param color the RGB value
      * @return this
      */
-    public DiscordWebhook setStatus(StatusColor isSuccess) {
-        this.embed.put("color", isSuccess.code);
+    public DiscordWebhook setColor(int color) {
+        this.embed.put("color", color);
         return this;
     }
 

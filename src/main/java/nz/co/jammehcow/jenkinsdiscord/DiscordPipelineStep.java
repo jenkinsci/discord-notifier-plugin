@@ -8,9 +8,11 @@ import static nz.co.jammehcow.jenkinsdiscord.DiscordWebhook.TITLE_LIMIT;
 import edu.umd.cs.findbugs.annotations.NonNull;
 import hudson.Extension;
 import hudson.FilePath;
+import hudson.Util;
 import hudson.model.Result;
 import hudson.model.Run;
 import hudson.model.TaskListener;
+import hudson.util.FormValidation;
 import javax.inject.Inject;
 import jenkins.model.JenkinsLocationConfiguration;
 import nz.co.jammehcow.jenkinsdiscord.exception.WebhookException;
@@ -21,6 +23,7 @@ import org.jenkinsci.plugins.workflow.steps.AbstractSynchronousNonBlockingStepEx
 import org.jenkinsci.plugins.workflow.steps.StepContextParameter;
 import org.kohsuke.stapler.DataBoundConstructor;
 import org.kohsuke.stapler.DataBoundSetter;
+import org.kohsuke.stapler.QueryParameter;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -47,6 +50,10 @@ public class DiscordPipelineStep extends AbstractStepImpl {
     private boolean enableArtifactsList;
     private boolean showChangeset;
     private String scmWebUrl;
+    private String successColor;
+    private String unstableColor;
+    private String failureColor;
+    private String abortedColor;
 
     @DataBoundConstructor
     public DiscordPipelineStep(String webhookURL) {
@@ -213,6 +220,51 @@ public class DiscordPipelineStep extends AbstractStepImpl {
         return dynamicFieldContainer.toString();
     }
 
+    public String getSuccessColor() {
+        return successColor;
+    }
+
+    @DataBoundSetter
+    public void setSuccessColor(String successColor) {
+        this.successColor = Util.fixEmptyAndTrim(successColor);
+    }
+
+    public String getUnstableColor() {
+        return unstableColor;
+    }
+
+    @DataBoundSetter
+    public void setUnstableColor(String unstableColor) {
+        this.unstableColor = Util.fixEmptyAndTrim(unstableColor);
+    }
+
+    public String getFailureColor() {
+        return failureColor;
+    }
+
+    @DataBoundSetter
+    public void setFailureColor(String failureColor) {
+        this.failureColor = Util.fixEmptyAndTrim(failureColor);
+    }
+
+    public String getAbortedColor() {
+        return abortedColor;
+    }
+
+    @DataBoundSetter
+    public void setAbortedColor(String abortedColor) {
+        this.abortedColor = Util.fixEmptyAndTrim(abortedColor);
+    }
+
+    private String getCustomColor(StatusColor statusColor) {
+        return switch (statusColor) {
+            case GREEN -> successColor;
+            case YELLOW -> unstableColor;
+            case RED -> failureColor;
+            case GREY -> abortedColor;
+        };
+    }
+
     public static class DiscordPipelineStepExecution extends AbstractSynchronousNonBlockingStepExecution<Void> {
 
         @Inject
@@ -266,7 +318,7 @@ public class DiscordPipelineStep extends AbstractStepImpl {
 
             wh.setImage(step.getImage());
             wh.setFooter(checkLimitAndTruncate("footer", step.getFooter(), FOOTER_LIMIT));
-            wh.setStatus(statusColor);
+            wh.setColor(statusColor.resolve(step.getCustomColor(statusColor), listener));
             wh.setContent(step.getNotes());
 
             if (step.getCustomAvatarUrl() != null) {
@@ -352,6 +404,22 @@ public class DiscordPipelineStep extends AbstractStepImpl {
         @Override
         public String getDisplayName() {
             return "Send an embed message to Webhook URL";
+        }
+
+        public FormValidation doCheckSuccessColor(@QueryParameter String value) {
+            return DiscordWebhook.checkColor(value);
+        }
+
+        public FormValidation doCheckUnstableColor(@QueryParameter String value) {
+            return DiscordWebhook.checkColor(value);
+        }
+
+        public FormValidation doCheckFailureColor(@QueryParameter String value) {
+            return DiscordWebhook.checkColor(value);
+        }
+
+        public FormValidation doCheckAbortedColor(@QueryParameter String value) {
+            return DiscordWebhook.checkColor(value);
         }
     }
 }
